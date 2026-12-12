@@ -16,6 +16,9 @@ class PublisherController extends Controller
 {
     public function __construct(private readonly PublisherService $publisherService) {}
 
+    // =========================================================================
+    // Swagger / OpenAPI: GET /api/publishers
+    // =========================================================================
     #[OA\Get(
         path: '/api/publishers',
         summary: 'List publishers with pagination, search, and sorting',
@@ -46,6 +49,7 @@ class PublisherController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function index(ListPublisherRequest $request): JsonResponse
     {
         $paginator = $this->publisherService->list($request->validated());
@@ -57,6 +61,9 @@ class PublisherController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: POST /api/publishers
+    // =========================================================================
     #[OA\Post(
         path: '/api/publishers',
         summary: 'Create a new publisher',
@@ -90,6 +97,7 @@ class PublisherController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function store(StorePublisherRequest $request): JsonResponse
     {
         $publisher = $this->publisherService->create($request->validated());
@@ -101,6 +109,9 @@ class PublisherController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: GET /api/publishers/{id}
+    // =========================================================================
     #[OA\Get(
         path: '/api/publishers/{id}',
         summary: 'Get publisher details with books count and books list',
@@ -126,6 +137,7 @@ class PublisherController extends Controller
             new OA\Response(response: 404, description: 'Publisher not found', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function show(int $id): JsonResponse
     {
         $publisher = $this->publisherService->findById($id);
@@ -136,6 +148,9 @@ class PublisherController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: PUT /api/publishers/{id}
+    // =========================================================================
     #[OA\Put(
         path: '/api/publishers/{id}',
         summary: 'Update an existing publisher',
@@ -173,6 +188,7 @@ class PublisherController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function update(UpdatePublisherRequest $request, int $id): JsonResponse
     {
         $publisher = $this->publisherService->update($id, $request->validated());
@@ -183,6 +199,9 @@ class PublisherController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: DELETE /api/publishers/{id}
+    // =========================================================================
     #[OA\Delete(
         path: '/api/publishers/{id}',
         summary: 'Delete a publisher (rejected with 409 if still linked to books)',
@@ -209,6 +228,7 @@ class PublisherController extends Controller
             new OA\Response(response: 409, description: 'Publisher still has books', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function destroy(int $id): JsonResponse
     {
         $this->publisherService->delete($id);

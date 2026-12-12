@@ -16,6 +16,9 @@ class BookController extends Controller
 {
     public function __construct(private readonly BookService $bookService) {}
 
+    // =========================================================================
+    // Swagger / OpenAPI: GET /api/books
+    // =========================================================================
     #[OA\Get(
         path: '/api/books',
         summary: 'List books with pagination, search, filters, and sorting',
@@ -48,6 +51,7 @@ class BookController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function index(ListBookRequest $request): JsonResponse
     {
         $paginator = $this->bookService->list($request->validated());
@@ -59,6 +63,9 @@ class BookController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: POST /api/books
+    // =========================================================================
     #[OA\Post(
         path: '/api/books',
         summary: 'Create a new book',
@@ -95,6 +102,7 @@ class BookController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function store(StoreBookRequest $request): JsonResponse
     {
         $book = $this->bookService->create($request->validated());
@@ -106,6 +114,9 @@ class BookController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: GET /api/books/{id}
+    // =========================================================================
     #[OA\Get(
         path: '/api/books/{id}',
         summary: 'Get book details with author and publisher',
@@ -131,6 +142,7 @@ class BookController extends Controller
             new OA\Response(response: 404, description: 'Book not found', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function show(int $id): JsonResponse
     {
         $book = $this->bookService->findById($id);
@@ -141,6 +153,9 @@ class BookController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: PUT /api/books/{id}
+    // =========================================================================
     #[OA\Put(
         path: '/api/books/{id}',
         summary: 'Update an existing book',
@@ -181,6 +196,7 @@ class BookController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function update(UpdateBookRequest $request, int $id): JsonResponse
     {
         $book = $this->bookService->update($id, $request->validated());
@@ -191,6 +207,9 @@ class BookController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: DELETE /api/books/{id}
+    // =========================================================================
     #[OA\Delete(
         path: '/api/books/{id}',
         summary: 'Delete a book',
@@ -216,6 +235,7 @@ class BookController extends Controller
             new OA\Response(response: 404, description: 'Book not found', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function destroy(int $id): JsonResponse
     {
         $this->bookService->delete($id);

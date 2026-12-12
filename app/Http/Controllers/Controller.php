@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Traits\ApiResponse;
 use OpenApi\Attributes as OA;
 
+// =========================================================================
+// Swagger / OpenAPI: Global Specification & Shared Schemas
+// =========================================================================
 #[OA\Info(
     version: '1.0.0',
     title: 'Digital Book Catalog Platform API',
@@ -45,6 +48,9 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'errors', type: 'object', nullable: true),
     ]
 )]
+// =========================================================================
+// Base Controller
+// =========================================================================
 abstract class Controller
 {
     use ApiResponse;

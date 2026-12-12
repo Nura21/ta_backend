@@ -17,6 +17,9 @@ class AuthController extends Controller
 {
     public function __construct(private readonly AuthService $authService) {}
 
+    // =========================================================================
+    // Swagger / OpenAPI: POST /api/auth/register
+    // =========================================================================
     #[OA\Post(
         path: '/api/auth/register',
         summary: 'Register a new user account',
@@ -58,6 +61,7 @@ class AuthController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function register(RegisterRequest $request): JsonResponse
     {
         $result = $this->authService->register($request->validated());
@@ -74,6 +78,9 @@ class AuthController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: POST /api/auth/login
+    // =========================================================================
     #[OA\Post(
         path: '/api/auth/login',
         summary: 'Authenticate user and issue JWT',
@@ -114,6 +121,7 @@ class AuthController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function login(LoginRequest $request): JsonResponse
     {
         $result = $this->authService->login($request->validated());
@@ -134,6 +142,9 @@ class AuthController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: GET /api/auth/me
+    // =========================================================================
     #[OA\Get(
         path: '/api/auth/me',
         summary: 'Get authenticated user profile',
@@ -155,6 +166,7 @@ class AuthController extends Controller
             new OA\Response(response: 401, description: 'Unauthenticated or revoked token', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function me(Request $request): JsonResponse
     {
         /** @var User $user */
@@ -166,6 +178,9 @@ class AuthController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: POST /api/auth/logout
+    // =========================================================================
     #[OA\Post(
         path: '/api/auth/logout',
         summary: 'Revoke current JWT token',
@@ -187,6 +202,7 @@ class AuthController extends Controller
             new OA\Response(response: 401, description: 'Unauthenticated or revoked token', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function logout(Request $request): JsonResponse
     {
         /** @var User $user */

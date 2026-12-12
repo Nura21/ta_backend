@@ -16,6 +16,9 @@ class AuthorController extends Controller
 {
     public function __construct(private readonly AuthorService $authorService) {}
 
+    // =========================================================================
+    // Swagger / OpenAPI: GET /api/authors
+    // =========================================================================
     #[OA\Get(
         path: '/api/authors',
         summary: 'List authors with pagination, search, and sorting',
@@ -46,6 +49,7 @@ class AuthorController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function index(ListAuthorRequest $request): JsonResponse
     {
         $paginator = $this->authorService->list($request->validated());
@@ -57,6 +61,9 @@ class AuthorController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: POST /api/authors
+    // =========================================================================
     #[OA\Post(
         path: '/api/authors',
         summary: 'Create a new author',
@@ -90,6 +97,7 @@ class AuthorController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function store(StoreAuthorRequest $request): JsonResponse
     {
         $author = $this->authorService->create($request->validated());
@@ -101,6 +109,9 @@ class AuthorController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: GET /api/authors/{id}
+    // =========================================================================
     #[OA\Get(
         path: '/api/authors/{id}',
         summary: 'Get author details with books count and books list',
@@ -126,6 +137,7 @@ class AuthorController extends Controller
             new OA\Response(response: 404, description: 'Author not found', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function show(int $id): JsonResponse
     {
         $author = $this->authorService->findById($id);
@@ -136,6 +148,9 @@ class AuthorController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: PUT /api/authors/{id}
+    // =========================================================================
     #[OA\Put(
         path: '/api/authors/{id}',
         summary: 'Update an existing author',
@@ -173,6 +188,7 @@ class AuthorController extends Controller
             new OA\Response(response: 422, description: 'Validation error', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function update(UpdateAuthorRequest $request, int $id): JsonResponse
     {
         $author = $this->authorService->update($id, $request->validated());
@@ -183,6 +199,9 @@ class AuthorController extends Controller
         );
     }
 
+    // =========================================================================
+    // Swagger / OpenAPI: DELETE /api/authors/{id}
+    // =========================================================================
     #[OA\Delete(
         path: '/api/authors/{id}',
         summary: 'Delete an author (rejected with 409 if still linked to books)',
@@ -209,6 +228,7 @@ class AuthorController extends Controller
             new OA\Response(response: 409, description: 'Author still has books', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ]
     )]
+    // --- Controller Method ---
     public function destroy(int $id): JsonResponse
     {
         $this->authorService->delete($id);
