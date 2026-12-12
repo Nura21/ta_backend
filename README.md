@@ -1,92 +1,206 @@
 # Digital Book Catalog Platform — Laravel REST API Backend
 
-A secure, KISS-oriented Laravel 13 REST API backend for managing **Books**, **Authors**, and **Publishers** with JWT authentication, database-backed token revocation, interactive OpenAPI/Swagger documentation, automated Unit & Feature tests, GitHub Actions CI/CD, and k6 load benchmarking.
+A secure, KISS-oriented **Laravel 13** REST API backend for managing **Books**, **Authors**, and **Publishers** with JWT authentication, database-backed token revocation, interactive OpenAPI 3.0 / Swagger documentation, automated Unit & Feature tests, GitHub Actions CI/CD (with downloadable PDF reports), and k6 load benchmarking.
+
+- **API Base URL (Local):** `http://localhost:8000/api`
+- **Swagger UI:** `http://localhost:8000/api/documentation`
+- **Health Check:** `http://localhost:8000/up`
+- **LRS & Use Case Documentation:** [docs/lrs-and-use-case.md](docs/lrs-and-use-case.md)
+
+---
 
 ## Tech Stack
 - **Framework:** Laravel 13 (PHP 8.3+)
-- **Database:** MySQL (via Eloquent ORM & Laravel Migrations)
+- **Database & ORM:** MySQL + Eloquent ORM (Laravel Migrations & Seeders)
 - **Authentication:** JWT (`php-open-source-saver/jwt-auth`) + `EnsureTokenNotRevoked` middleware (`ta_acc_revokedtokens`)
-- **API Docs:** OpenAPI 3.0 / Swagger UI (`darkaonline/l5-swagger`) at `/api/documentation`
+- **API Documentation:** OpenAPI 3.0 / Swagger UI (`darkaonline/l5-swagger`)
 - **Testing & Quality:** PHPUnit (Unit + Feature Tests), Laravel Pint, k6 Performance Benchmark, GitHub Actions CI/CD
 
-## Database Tables (`ta_*` Convention)
-| Table | Description |
-| --- | --- |
-| `ta_acc_users` | Registered platform users (`password_hash`) |
-| `ta_acc_revokedtokens` | Revoked JWT `jti` records created on logout |
-| `ta_mtr_authors` | Book authors (1 : N with books, `ON DELETE RESTRICT`) |
-| `ta_mtr_publishers` | Book publishers (1 : N with books, `ON DELETE RESTRICT`) |
-| `ta_cat_books` | Digital book catalog entries belonging to an Author and a Publisher |
+---
 
-> Full **Logical Record Structure (LRS)**, **Use Case Diagram & Specification**, and **Request/JWT Sequence Diagrams** are documented in [docs/lrs-and-use-case.md](docs/lrs-and-use-case.md).
+## Project Structure
+
+```text
+ta_backend/
+├── .github/
+│   ├── pull_request_template.md        # Laravel PR checklist
+│   └── workflows/
+│       ├── ci.yml                      # Gated CI (Pint, Swagger, Unit, MySQL, Feature, k6) + PDF reports
+│       └── performance-test.yml        # Manual k6 load benchmark + PDF report
+├── app/
+│   ├── Console/Commands/
+│   │   └── SetupDemoDataCommand.php    # php artisan ta:setup [--fresh]
+│   ├── Enums/                          # ApiCode, TableName, SortDirection, *SortField
+│   ├── Exceptions/                     # ResourceInUseException (409 Conflict)
+│   ├── Http/
+│   │   ├── Controllers/Api/            # Auth, Author, Publisher, Book controllers (#[OA\...])
+│   │   ├── Middleware/                 # ApiHeaders, EnsureTokenNotRevoked
+│   │   ├── Requests/                   # 11 FormRequests (rules + custom messages)
+│   │   └── Resources/                  # User, Author, Publisher, Book JSON resources
+│   ├── Models/                         # User, RevokedToken, Author, Publisher, Book (ta_* tables)
+│   ├── Services/                       # BaseCrudService, AuthService, Author/Publisher/BookService
+│   └── Traits/                         # ApiResponse (unified JSON envelope)
+├── config/                             # auth.php, cors.php, jwt.php, l5-swagger.php, etc.
+├── database/
+│   ├── factories/                      # Author, Book, Publisher, User factories
+│   ├── migrations/                     # 5 ta_* table migrations
+│   └── seeders/                        # User, Author, Publisher, Book, Database seeders
+├── docs/
+│   └── lrs-and-use-case.md             # LRS (ERD), Use Case diagram/spec, sequence flow
+├── routes/
+│   ├── api.php                         # Public auth + JWT-protected CRUD routes
+│   └── web.php                         # Root API info JSON endpoint (GET /)
+├── scripts/
+│   └── generate-report-pdf.php         # Pure PHP PDF generator for CI & k6 reports
+├── tests/
+│   ├── Unit/                           # ApiCodeTest, ModelConfigurationTest, ExceptionAndRequestUnitTest
+│   ├── Feature/                        # Auth, Author, Publisher, Book API tests (+ anti-N+1 & CORS)
+│   └── performance/api_benchmark.js    # k6 load benchmark script
+├── .env.example                        # Sample environment configuration
+└── composer.json
+```
+
+---
 
 ## Prerequisites
-- PHP >= 8.3 (with `pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`)
-- Composer >= 2.x
-- MySQL >= 8.0 (or MariaDB >= 10.6)
-- Optional: [k6](https://k6.io/) for running performance benchmarks
+- **PHP >= 8.3** (extensions: `pdo_mysql`, `pdo_sqlite`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`)
+- **Composer >= 2.x**
+- **MySQL >= 8.0** (or MariaDB >= 10.6)
+- **Git**
+- *Optional:* [k6](https://k6.io/) for running local performance benchmarks
 
-## Local Setup
+---
 
-1. **Install dependencies:**
-   ```bash
-   composer install
-   ```
+## Installation & Local Setup
 
-2. **Configure environment variables:**
-   ```bash
-   cp .env.example .env
-   php artisan key:generate
-   php artisan jwt:secret
-   ```
-   Update your `.env` values to match your local MySQL server and frontend URL:
-   ```env
-   APP_URL=http://localhost:8000
-   FRONTEND_URL=http://localhost:3000,http://127.0.0.1:3000
+### 1. Clone Repository & Install Dependencies
+```bash
+git clone https://github.com/Nura21/ta_backend.git
+cd ta_backend
+composer install
+```
 
-   DB_CONNECTION=mysql
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
-   DB_DATABASE=ta_book_catalog
-   DB_USERNAME=root
-   DB_PASSWORD=
+### 2. Configure Environment (`.env`)
+Copy `.env.example` to `.env`, then generate the application key and JWT secret:
+```bash
+cp .env.example .env
+php artisan key:generate
+php artisan jwt:secret
+```
 
-   JWT_SECRET=<generated-by-jwt:secret>
-   JWT_TTL=60
-   JWT_BLACKLIST_ENABLED=false
-   ```
-   Ensure the MySQL database (`ta_book_catalog`) exists before migrating.
+Open `.env` and adjust the MySQL credentials and URLs to match your local setup:
+```env
+APP_NAME="Digital Book Catalog API"
+APP_URL=http://localhost:8000
+FRONTEND_URL=http://localhost:3000,http://127.0.0.1:3000
 
-3. **Run migrations & seed demo data:**
-   ```bash
-   php artisan ta:setup --fresh
-   ```
-   This command drops/re-creates all 5 `ta_*` tables, seeds demo Users, Authors, Publishers, and Books, and prints the demo credentials:
-   - **Admin:** `admin@catalog.test` / `Password123!`
-   - **Editor:** `editor@catalog.test` / `Password123!`
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=ta_book_catalog
+DB_USERNAME=root
+DB_PASSWORD=
 
-4. **Generate Swagger / OpenAPI specification:**
-   ```bash
-   php artisan l5-swagger:generate
-   ```
+JWT_SECRET=<generated-by-php-artisan-jwt:secret>
+JWT_ALGO=HS256
+JWT_TTL=60
+JWT_BLACKLIST_ENABLED=false
 
-5. **Start the local development server:**
-   ```bash
-   php artisan serve
-   ```
-   The API will be available at `http://localhost:8000/api`.
+SESSION_DRIVER=file
+CACHE_STORE=file
+QUEUE_CONNECTION=sync
+```
 
-## API Documentation (Swagger UI)
+#### Key `.env.example` Variables
+| Variable | Sample / Default | Description |
+| --- | --- | --- |
+| `APP_URL` | `http://localhost:8000` | Backend server base URL (API base URL is `${APP_URL}/api`) |
+| `FRONTEND_URL` | `http://localhost:3000,http://127.0.0.1:3000` | Allowed CORS origins (comma-separated) for Next.js frontend |
+| `DB_CONNECTION` | `mysql` | Database driver |
+| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | Local MySQL host & port |
+| `DB_DATABASE` | `ta_book_catalog` | Target MySQL database name |
+| `DB_USERNAME` / `DB_PASSWORD` | `root` / *(empty)* | MySQL credentials |
+| `JWT_SECRET` | *(generated)* | Signing secret for JWT tokens (`php artisan jwt:secret`) |
+| `JWT_ALGO` | `HS256` | JWT signing algorithm |
+| `JWT_TTL` | `60` | Token expiration in minutes |
+| `JWT_BLACKLIST_ENABLED` | `false` | Disabled so database table `ta_acc_revokedtokens` is the single revocation source |
 
-Open in your browser after starting the server:
-- **URL:** `http://localhost:8000/api/documentation`
-- **OpenAPI JSON Spec:** `storage/api-docs/api-docs.json` (can also be imported directly into Postman or Insomnia if needed)
+### 3. Create MySQL Database
+Ensure your MySQL server is running and create the database:
+```sql
+CREATE DATABASE IF NOT EXISTS ta_book_catalog;
+```
+
+### 4. Run Migrations & Seed Demo Data
+Run the single setup command (recommended):
+```bash
+php artisan ta:setup --fresh
+```
+*(Or run standard Laravel commands manually: `php artisan migrate --fresh` followed by `php artisan db:seed`.)*
+
+### 5. Generate Swagger / OpenAPI Documentation
+```bash
+php artisan l5-swagger:generate
+```
+
+### 6. Start the Local Server
+```bash
+php artisan serve
+```
+- **API Base URL:** `http://localhost:8000/api`
+- **API Info JSON:** `http://localhost:8000/`
+- **Swagger UI:** `http://localhost:8000/api/documentation`
+
+---
+
+## Demo Accounts (Seeded Data)
+
+After running `php artisan ta:setup --fresh` (or `php artisan db:seed`), the following accounts are available immediately for testing:
+
+| Account | Name | Email | Password |
+| --- | --- | --- | --- |
+| **Admin** | Catalog Admin | `admin@catalog.test` | `Password123!` |
+| **Editor** | Editorial Staff | `editor@catalog.test` | `Password123!` |
+
+> Both seeded accounts have full authenticated access to all CRUD endpoints (there is no separate `role` column in `ta_acc_users` per LRS; having two accounts helps test multi-user sessions and independent JWT logout/revocation).
+
+---
+
+## Database Schema, Migrations & Seeders
+
+### Migrations (`database/migrations/`)
+| Migration Script | Table | Description |
+| --- | --- | --- |
+| `2026_01_01_000001_create_ta_acc_users_table.php` | `ta_acc_users` | Registered users (`password_hash`) |
+| `2026_01_01_000002_create_ta_acc_revokedtokens_table.php` | `ta_acc_revokedtokens` | Revoked JWT `jti` records (`ON DELETE CASCADE`) |
+| `2026_01_01_000003_create_ta_mtr_authors_table.php` | `ta_mtr_authors` | Authors (`1 : N` with books, `ON DELETE RESTRICT`) |
+| `2026_01_01_000004_create_ta_mtr_publishers_table.php` | `ta_mtr_publishers` | Publishers (`1 : N` with books, `ON DELETE RESTRICT`) |
+| `2026_01_01_000005_create_ta_cat_books_table.php` | `ta_cat_books` | Books belonging to an Author and a Publisher |
+
+### Seeders (`database/seeders/`)
+- `DatabaseSeeder.php` — orchestrates all seeders below in dependency order
+- `UserSeeder.php` — seeds 2 demo user accounts (`admin@catalog.test`, `editor@catalog.test`)
+- `AuthorSeeder.php` — seeds 6 authors
+- `PublisherSeeder.php` — seeds 5 publishers
+- `BookSeeder.php` — seeds 15 books with unique ISBNs linked to seeded authors & publishers
+
+> Full **Logical Record Structure (LRS)**, **Use Case Diagram & Specification**, and **Request/JWT Sequence Diagrams** are available in [docs/lrs-and-use-case.md](docs/lrs-and-use-case.md).
+
+---
+
+## API Documentation (Swagger UI / OpenAPI 3.0)
+
+Open in your browser after starting `php artisan serve`:
+- **Swagger UI:** `http://localhost:8000/api/documentation`
+- **OpenAPI 3.0 JSON Spec:** `storage/api-docs/api-docs.json` *(can also be imported directly into Postman or Insomnia)*
 
 ### Quick Usage in Swagger UI
 1. Run **`POST /api/auth/login`** with `admin@catalog.test` / `Password123!`.
 2. Copy `data.access_token` from the `200 OK` response.
-3. Click **Authorize** (top right) or the padlock icon on any protected endpoint, paste only the raw token into **`bearerAuth`**, then click **Authorize** → **Close**.
-4. Execute any protected endpoint (`GET /api/auth/me`, `GET /api/books`, etc.).
+3. Click **Authorize** (top right) or the padlock icon on any protected endpoint, paste only the raw token into **`bearerAuth`** (without `Bearer ` prefix or quotes), then click **Authorize** → **Close**.
+4. Execute any protected endpoint (`GET /api/auth/me`, `GET /api/books`, `GET /api/authors`, `GET /api/publishers`, etc.).
+
+---
 
 ## REST API Endpoints Summary
 
@@ -112,11 +226,18 @@ Open in your browser after starting the server:
 | `PUT` | `/api/books/{id}` | Bearer JWT | Update book |
 | `DELETE` | `/api/books/{id}` | Bearer JWT | Delete book |
 
+---
+
 ## Running Tests & Code Style
 
 Run the full automated PHPUnit Unit + Feature test suite (uses in-memory SQLite configured in `phpunit.xml`):
 ```bash
 php artisan test
+```
+Run Unit or Feature suites individually:
+```bash
+./vendor/bin/phpunit --testsuite=Unit
+./vendor/bin/phpunit --testsuite=Feature
 ```
 Check Laravel Pint code style:
 ```bash
@@ -124,7 +245,9 @@ Check Laravel Pint code style:
 ```
 Tests verify:
 - **Unit Tests (`tests/Unit/`):** `ApiCode` HTTP statuses/messages, sort enums, `ta_*` model configurations, `ResourceInUseException`, and `FormRequest` rules/messages
-- **Feature Tests (`tests/Feature/`):** Registration, login, profile (`/me`), logout, rejected access after JWT revocation (`TOKEN_REVOKED`), API security & CORS headers, full CRUD + pagination + search + sort + `404`/`422` validation, `409 RESOURCE_IN_USE` referential integrity protection, and zero N+1 query count assertion on `GET /api/books`
+- **Feature Tests (`tests/Feature/`):** Registration, login, profile (`/me`), logout, rejected access after JWT revocation (`TOKEN_REVOKED`), API security & CORS headers, Next.js client simulation, full CRUD + pagination + search + sort + `404`/`422` validation, `409 RESOURCE_IN_USE` referential integrity protection, and zero N+1 query count assertion on `GET /api/books`
+
+---
 
 ## CI/CD Workflows (GitHub Actions)
 - **`.github/workflows/ci.yml`** (runs on `push` & `pull_request` to `main`/`development`):
@@ -133,6 +256,8 @@ Tests verify:
 - **`.github/workflows/performance-test.yml`** (manual `workflow_dispatch`): runs `k6` with custom VUs/duration/SLA p95 threshold, generates **`performance-test-report.pdf`**, and uploads only the PDF report artifact.
 - **`.github/pull_request_template.md`**: PR verification checklist tailored for this Laravel API.
 - **PDF Report Generator (`scripts/generate-report-pdf.php`)**: zero-dependency pure PHP PDF generator that converts PHPUnit JUnit XML and k6 summary JSON into downloadable PDF reports.
+
+---
 
 ## Performance Benchmark (k6)
 
