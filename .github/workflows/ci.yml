@@ -1,0 +1,105 @@
+name: Laravel CI
+
+on:
+  push:
+    branches:
+      - main
+      - development
+  pull_request:
+    branches:
+      - main
+      - development
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    name: Code Style, Swagger, Migrations & Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root_password
+          MYSQL_DATABASE: ta_book_catalog
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, xml, ctype, json, pdo_mysql, pdo_sqlite
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-
+
+      - name: Validate composer.json
+        run: composer validate --strict --no-check-publish
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Check code style (Laravel Pint)
+        run: ./vendor/bin/pint --test
+
+      - name: Prepare environment configuration
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          php artisan jwt:secret --force --ansi
+
+      - name: Generate and validate OpenAPI / Swagger specification
+        run: |
+          php artisan l5-swagger:generate
+          php -r '$doc = json_decode(file_get_contents("storage/api-docs/api-docs.json"), true, 512, JSON_THROW_ON_ERROR); if (empty($doc["paths"])) { fwrite(STDERR, "Empty OpenAPI paths\n"); exit(1); }'
+
+      - name: Verify MySQL migrations and demo seeders (ta:setup --fresh)
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: ta_book_catalog
+          DB_USERNAME: root
+          DB_PASSWORD: root_password
+        run: php artisan ta:setup --fresh
+
+      - name: Run Unit and Feature test suite
+        run: |
+          mkdir -p reports
+          ./vendor/bin/phpunit --log-junit reports/junit.xml
+
+      - name: Upload CI reports and OpenAPI artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-artifacts-${{ github.run_number }}
+          path: |
+            reports/junit.xml
+            storage/api-docs/api-docs.json
+          retention-days: 14
+          if-no-files-found: warn

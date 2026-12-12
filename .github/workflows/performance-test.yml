@@ -1,0 +1,126 @@
+name: Performance Benchmark (k6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      virtual_users:
+        description: "Peak Virtual Users (VUs)"
+        required: true
+        default: "20"
+        type: string
+      duration_seconds:
+        description: "Sustained Stage Duration (seconds)"
+        required: true
+        default: "20"
+        type: string
+      p95_threshold_ms:
+        description: "SLA p95 Latency Threshold (ms)"
+        required: true
+        default: "300"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    name: Run k6 API Benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root_password
+          MYSQL_DATABASE: ta_book_catalog
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, xml, ctype, json, pdo_mysql
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Prepare environment and seed MySQL database
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: ta_book_catalog
+          DB_USERNAME: root
+          DB_PASSWORD: root_password
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+          php artisan jwt:secret --force --ansi
+          php artisan ta:setup --fresh
+
+      - name: Start API server and execute k6 benchmark
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: ta_book_catalog
+          DB_USERNAME: root
+          DB_PASSWORD: root_password
+          BASE_URL: http://127.0.0.1:8000
+          PERF_VUS: ${{ inputs.virtual_users }}
+          PERF_DURATION: ${{ inputs.duration_seconds }}s
+          PERF_P95_THRESHOLD_MS: ${{ inputs.p95_threshold_ms }}
+        run: |
+          mkdir -p reports
+          php artisan serve --host=127.0.0.1 --port=8000 > reports/server.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8000/up > /dev/null; then
+              echo "Laravel server is ready."
+              break
+            fi
+            sleep 1
+          done
+
+          k6 run --summary-export=reports/k6-summary.json tests/performance/api_benchmark.js
+
+      - name: Upload k6 benchmark summary artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-benchmark-summary-${{ github.run_number }}
+          path: |
+            reports/k6-summary.json
+            reports/server.log
+          retention-days: 14
+          if-no-files-found: warn
