@@ -127,9 +127,12 @@ Tests verify:
 - **Feature Tests (`tests/Feature/`):** Registration, login, profile (`/me`), logout, rejected access after JWT revocation (`TOKEN_REVOKED`), API security & CORS headers, full CRUD + pagination + search + sort + `404`/`422` validation, `409 RESOURCE_IN_USE` referential integrity protection, and zero N+1 query count assertion on `GET /api/books`
 
 ## CI/CD Workflows (GitHub Actions)
-- **`.github/workflows/ci.yml`** (runs on `push` & `pull_request` to `main`/`development`): validates `composer.json`, checks code style with Laravel Pint, generates & validates OpenAPI JSON, runs `php artisan ta:setup --fresh` against a MySQL 8.4 service container, executes PHPUnit, and uploads reports as artifacts.
-- **`.github/workflows/performance-test.yml`** (manual `workflow_dispatch`): seeds a MySQL 8.4 container, starts `php artisan serve`, runs `k6` benchmark with configurable VUs/duration/SLA threshold, and uploads the summary JSON artifact.
+- **`.github/workflows/ci.yml`** (runs on `push` & `pull_request` to `main`/`development`):
+  - **Job 1 (`ci-tests`)**: validates `composer.json`, checks code style with Laravel Pint, generates & validates OpenAPI JSON, runs **Gate 1: Unit Tests** first, **Gate 2: MySQL 8.4 `ta:setup --fresh`**, **Gate 3: Feature Tests**, generates **`ci-test-report.pdf`**, and uploads the PDF + JUnit XML + OpenAPI JSON as artifacts.
+  - **Job 2 (`performance-test`, gated by `needs: ci-tests`)**: runs automatically only after all CI & Unit/Feature tests pass — seeds MySQL 8.4, starts `php artisan serve` (`PHP_CLI_SERVER_WORKERS=4`), runs `k6` (`api_benchmark.js`), generates **`performance-test-report.pdf`**, and uploads the PDF + `k6-summary.json` as artifacts.
+- **`.github/workflows/performance-test.yml`** (manual `workflow_dispatch`): runs `k6` with custom VUs/duration/SLA p95 threshold, generates **`performance-test-report.pdf`**, and uploads PDF + JSON artifacts.
 - **`.github/pull_request_template.md`**: PR verification checklist tailored for this Laravel API.
+- **PDF Report Generator (`scripts/generate-report-pdf.php`)**: zero-dependency pure PHP PDF generator that converts PHPUnit JUnit XML and k6 summary JSON into downloadable PDF reports.
 
 ## Performance Benchmark (k6)
 

@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   benchmark:
-    name: Run k6 API Benchmark
+    name: Run k6 API Benchmark & Generate PDF Report
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -81,6 +81,7 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root_password
         run: |
+          mkdir -p reports
           cp .env.example .env
           php artisan key:generate --ansi
           php artisan jwt:secret --force --ansi
@@ -94,12 +95,12 @@ jobs:
           DB_DATABASE: ta_book_catalog
           DB_USERNAME: root
           DB_PASSWORD: root_password
+          PHP_CLI_SERVER_WORKERS: 4
           BASE_URL: http://127.0.0.1:8000
           PERF_VUS: ${{ inputs.virtual_users }}
           PERF_DURATION: ${{ inputs.duration_seconds }}s
           PERF_P95_THRESHOLD_MS: ${{ inputs.p95_threshold_ms }}
         run: |
-          mkdir -p reports
           php artisan serve --host=127.0.0.1 --port=8000 > reports/server.log 2>&1 &
           SERVER_PID=$!
           trap "kill $SERVER_PID 2>/dev/null || true" EXIT
@@ -114,12 +115,24 @@ jobs:
 
           k6 run --summary-export=reports/k6-summary.json tests/performance/api_benchmark.js
 
-      - name: Upload k6 benchmark summary artifact
+      - name: Generate Performance Benchmark PDF Report
+        if: always() && hashFiles('reports/k6-summary.json') != ''
+        env:
+          BASE_URL: http://127.0.0.1:8000
+          PERF_VUS: ${{ inputs.virtual_users }}
+          PERF_P95_THRESHOLD_MS: ${{ inputs.p95_threshold_ms }}
+        run: >-
+          php scripts/generate-report-pdf.php perf
+          --input=reports/k6-summary.json
+          --output=reports/performance-test-report.pdf
+
+      - name: Upload Performance Benchmark PDF & Summary Artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: k6-benchmark-summary-${{ github.run_number }}
+          name: manual-performance-report-${{ github.run_number }}
           path: |
+            reports/performance-test-report.pdf
             reports/k6-summary.json
             reports/server.log
           retention-days: 14

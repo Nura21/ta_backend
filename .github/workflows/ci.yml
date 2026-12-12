@@ -1,4 +1,4 @@
-name: Laravel CI
+name: Laravel CI & Performance Gate
 
 on:
   push:
@@ -19,8 +19,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
-    name: Code Style, Swagger, Migrations & Tests
+  ci-tests:
+    name: Code Style, Swagger, Unit & Feature Tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -46,7 +46,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"
-          extensions: mbstring, xml, ctype, json, pdo_mysql, pdo_sqlite
+          extensions: mbstring, xml, simplexml, ctype, json, pdo_mysql, pdo_sqlite
           coverage: none
           tools: composer:v2
 
@@ -69,6 +69,7 @@ jobs:
 
       - name: Prepare environment configuration
         run: |
+          mkdir -p reports
           cp .env.example .env
           php artisan key:generate --ansi
           php artisan jwt:secret --force --ansi
@@ -78,7 +79,10 @@ jobs:
           php artisan l5-swagger:generate
           php -r '$doc = json_decode(file_get_contents("storage/api-docs/api-docs.json"), true, 512, JSON_THROW_ON_ERROR); if (empty($doc["paths"])) { fwrite(STDERR, "Empty OpenAPI paths\n"); exit(1); }'
 
-      - name: Verify MySQL migrations and demo seeders (ta:setup --fresh)
+      - name: Gate 1 - Run Unit Tests
+        run: ./vendor/bin/phpunit --testsuite=Unit --log-junit reports/unit-junit.xml
+
+      - name: Gate 2 - Verify MySQL migrations and demo seeders (ta:setup --fresh)
         env:
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
@@ -88,18 +92,138 @@ jobs:
           DB_PASSWORD: root_password
         run: php artisan ta:setup --fresh
 
-      - name: Run Unit and Feature test suite
-        run: |
-          mkdir -p reports
-          ./vendor/bin/phpunit --log-junit reports/junit.xml
+      - name: Gate 3 - Run Feature Tests
+        run: ./vendor/bin/phpunit --testsuite=Feature --log-junit reports/feature-junit.xml
 
-      - name: Upload CI reports and OpenAPI artifact
+      - name: Generate CI Unit & Feature Test PDF Report
+        if: always() && (hashFiles('reports/unit-junit.xml') != '' || hashFiles('reports/feature-junit.xml') != '')
+        run: >-
+          php scripts/generate-report-pdf.php test
+          --unit=reports/unit-junit.xml
+          --feature=reports/feature-junit.xml
+          --output=reports/ci-test-report.pdf
+
+      - name: Upload CI Test PDF & OpenAPI Artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ci-artifacts-${{ github.run_number }}
+          name: ci-test-report-${{ github.run_number }}
           path: |
-            reports/junit.xml
+            reports/ci-test-report.pdf
+            reports/unit-junit.xml
+            reports/feature-junit.xml
             storage/api-docs/api-docs.json
+          retention-days: 14
+          if-no-files-found: warn
+
+  performance-test:
+    name: Gate 4 - Performance Benchmark (k6) & PDF Report
+    needs: ci-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root_password
+          MYSQL_DATABASE: ta_book_catalog
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: mbstring, xml, ctype, json, pdo_mysql
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache/files
+          key: composer-${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            composer-${{ runner.os }}-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Setup k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Prepare environment and seed MySQL database
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: ta_book_catalog
+          DB_USERNAME: root
+          DB_PASSWORD: root_password
+        run: |
+          mkdir -p reports
+          cp .env.example .env
+          php artisan key:generate --ansi
+          php artisan jwt:secret --force --ansi
+          php artisan ta:setup --fresh
+
+      - name: Start API server and execute k6 benchmark
+        env:
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: ta_book_catalog
+          DB_USERNAME: root
+          DB_PASSWORD: root_password
+          PHP_CLI_SERVER_WORKERS: 4
+          BASE_URL: http://127.0.0.1:8000
+          PERF_VUS: "10"
+          PERF_DURATION: "15s"
+          PERF_P95_THRESHOLD_MS: "300"
+        run: |
+          php artisan serve --host=127.0.0.1 --port=8000 > reports/server.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:8000/up > /dev/null; then
+              echo "Laravel server is ready."
+              break
+            fi
+            sleep 1
+          done
+
+          k6 run --summary-export=reports/k6-summary.json tests/performance/api_benchmark.js
+
+      - name: Generate Performance Benchmark PDF Report
+        if: always() && hashFiles('reports/k6-summary.json') != ''
+        env:
+          BASE_URL: http://127.0.0.1:8000
+          PERF_VUS: "10"
+          PERF_P95_THRESHOLD_MS: "300"
+        run: >-
+          php scripts/generate-report-pdf.php perf
+          --input=reports/k6-summary.json
+          --output=reports/performance-test-report.pdf
+
+      - name: Upload Performance Benchmark PDF & Summary Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-test-report-${{ github.run_number }}
+          path: |
+            reports/performance-test-report.pdf
+            reports/k6-summary.json
+            reports/server.log
           retention-days: 14
           if-no-files-found: warn
