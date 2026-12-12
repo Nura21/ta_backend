@@ -128,8 +128,8 @@ Tests verify:
 
 ## CI/CD Workflows (GitHub Actions)
 - **`.github/workflows/ci.yml`** (runs on `push` & `pull_request` to `main`/`development`):
-  - **Job 1 (`ci-tests`)**: validates `composer.json`, checks code style with Laravel Pint, generates & validates OpenAPI JSON, runs **Gate 1: Unit Tests** first, **Gate 2: MySQL 8.4 `ta:setup --fresh`**, **Gate 3: Feature Tests**, generates **`ci-test-report.pdf`**, and uploads only the PDF report as an artifact.
-  - **Job 2 (`performance-test`, gated by `needs: ci-tests`)**: runs automatically only after all CI & Unit/Feature tests pass — seeds MySQL 8.4, starts `php artisan serve` (`PHP_CLI_SERVER_WORKERS=4`), runs `k6` (`api_benchmark.js`), generates **`performance-test-report.pdf`**, and uploads only the PDF report as an artifact.
+  - **Job 1 (`ci-tests`)**: validates `composer.json`, checks code style with Laravel Pint, generates & validates OpenAPI JSON, runs **Gate 1: Unit Tests** (uploads **`unit-test-report.pdf`**), **Gate 2: MySQL 8.4 `ta:setup --fresh`**, and **Gate 3: Feature Tests** (uploads **`ci-test-report.pdf`**).
+  - **Job 2 (`performance-test`, gated by `needs: ci-tests`)**: runs automatically only after all CI & Unit/Feature tests pass — seeds MySQL 8.4, starts `php artisan serve` (`PHP_CLI_SERVER_WORKERS=4`), runs `k6` (`api_benchmark.js`), and uploads **`performance-test-report.pdf`**.
 - **`.github/workflows/performance-test.yml`** (manual `workflow_dispatch`): runs `k6` with custom VUs/duration/SLA p95 threshold, generates **`performance-test-report.pdf`**, and uploads only the PDF report artifact.
 - **`.github/pull_request_template.md`**: PR verification checklist tailored for this Laravel API.
 - **PDF Report Generator (`scripts/generate-report-pdf.php`)**: zero-dependency pure PHP PDF generator that converts PHPUnit JUnit XML and k6 summary JSON into downloadable PDF reports.

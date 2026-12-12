@@ -82,6 +82,22 @@ jobs:
       - name: Gate 1 - Run Unit Tests
         run: ./vendor/bin/phpunit --testsuite=Unit --log-junit reports/unit-junit.xml
 
+      - name: Generate Unit Test PDF Report
+        if: always() && hashFiles('reports/unit-junit.xml') != ''
+        run: >-
+          php scripts/generate-report-pdf.php unit
+          --input=reports/unit-junit.xml
+          --output=reports/unit-test-report.pdf
+
+      - name: Upload Unit Test PDF Report
+        if: always() && hashFiles('reports/unit-test-report.pdf') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report-${{ github.run_number }}
+          path: reports/unit-test-report.pdf
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Gate 2 - Verify MySQL migrations and demo seeders (ta:setup --fresh)
         env:
           DB_CONNECTION: mysql
@@ -95,16 +111,15 @@ jobs:
       - name: Gate 3 - Run Feature Tests
         run: ./vendor/bin/phpunit --testsuite=Feature --log-junit reports/feature-junit.xml
 
-      - name: Generate CI Unit & Feature Test PDF Report
-        if: always() && (hashFiles('reports/unit-junit.xml') != '' || hashFiles('reports/feature-junit.xml') != '')
+      - name: Generate CI Feature Test PDF Report
+        if: always() && hashFiles('reports/feature-junit.xml') != ''
         run: >-
-          php scripts/generate-report-pdf.php test
-          --unit=reports/unit-junit.xml
-          --feature=reports/feature-junit.xml
+          php scripts/generate-report-pdf.php ci
+          --input=reports/feature-junit.xml
           --output=reports/ci-test-report.pdf
 
       - name: Upload CI Test PDF Report
-        if: always()
+        if: always() && hashFiles('reports/ci-test-report.pdf') != ''
         uses: actions/upload-artifact@v4
         with:
           name: ci-test-report-${{ github.run_number }}

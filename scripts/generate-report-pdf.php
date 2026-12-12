@@ -3,11 +3,12 @@
 declare(strict_types=1);
 
 /**
- * Zero-dependency pure PHP PDF 1.4 report generator for CI (Unit + Feature JUnit XML)
+ * Zero-dependency pure PHP PDF 1.4 report generator for Unit Tests, CI Feature Tests,
  * and Performance Benchmark (k6 summary JSON).
  *
  * Usage:
- *   php scripts/generate-report-pdf.php test --unit=reports/unit-junit.xml --feature=reports/feature-junit.xml --output=reports/ci-test-report.pdf
+ *   php scripts/generate-report-pdf.php unit --input=reports/unit-junit.xml --output=reports/unit-test-report.pdf
+ *   php scripts/generate-report-pdf.php ci --input=reports/feature-junit.xml --output=reports/ci-test-report.pdf
  *   php scripts/generate-report-pdf.php perf --input=reports/k6-summary.json --output=reports/performance-test-report.pdf
  */
 final class SimplePdfDocument
@@ -452,23 +453,18 @@ function parseJunitXml(string $path): array
 /**
  * @param  array<string, string>  $opts
  */
-function generateTestReportPdf(array $opts): void
+function generateUnitReportPdf(array $opts): void
 {
-    $unit = parseJunitXml($opts['unit'] ?? '');
-    $feature = parseJunitXml($opts['feature'] ?? '');
-    $output = $opts['output'] ?? 'reports/ci-test-report.pdf';
+    $unit = parseJunitXml($opts['input'] ?? 'reports/unit-junit.xml');
+    $output = $opts['output'] ?? 'reports/unit-test-report.pdf';
 
-    $totalTests = $unit['tests'] + $feature['tests'];
-    $totalPassed = $unit['passed'] + $feature['passed'];
-    $totalFailed = $unit['failures'] + $unit['errors'] + $feature['failures'] + $feature['errors'];
-    $totalAssertions = $unit['assertions'] + $feature['assertions'];
-    $totalTime = $unit['time'] + $feature['time'];
-    $allPassed = $totalTests > 0 && $totalFailed === 0;
+    $totalFailed = $unit['failures'] + $unit['errors'];
+    $allPassed = $unit['tests'] > 0 && $totalFailed === 0;
 
     $pdf = new SimplePdfDocument;
     $pdf->drawHeaderBanner(
-        'Digital Book Catalog API - CI Test Report',
-        'Automated Unit & Feature Verification Pipeline (Laravel 13 + PHPUnit)',
+        'Digital Book Catalog API - Unit Test Report',
+        'Isolated Unit Verification (Enums, Models, Exceptions & FormRequests)',
         $allPassed ? 'ALL PASS' : 'FAILED',
         $allPassed
     );
@@ -479,39 +475,94 @@ function generateTestReportPdf(array $opts): void
         'Commit' => substr(getenv('GITHUB_SHA') ?: 'local-run', 0, 12),
         'Generated At' => gmdate('Y-m-d H:i:s').' UTC',
         'PHP Version' => PHP_VERSION,
-        'Test Suites' => sprintf('Unit (%d) + Feature (%d)', $unit['tests'], $feature['tests']),
+        'Test Suite' => 'Unit (tests/Unit)',
     ]);
 
     $pdf->drawKpiCards([
-        ['label' => 'TOTAL TESTS', 'value' => (string) $totalTests, 'accent' => [0.15, 0.39, 0.92]],
-        ['label' => 'PASSED', 'value' => (string) $totalPassed, 'accent' => [0.08, 0.56, 0.34]],
+        ['label' => 'UNIT TESTS', 'value' => (string) $unit['tests'], 'accent' => [0.15, 0.39, 0.92]],
+        ['label' => 'PASSED', 'value' => (string) $unit['passed'], 'accent' => [0.08, 0.56, 0.34]],
         ['label' => 'FAILED / ERR', 'value' => (string) $totalFailed, 'accent' => $totalFailed > 0 ? [0.78, 0.18, 0.18] : [0.08, 0.56, 0.34]],
-        ['label' => 'ASSERTIONS', 'value' => (string) $totalAssertions, 'accent' => [0.49, 0.23, 0.93]],
-        ['label' => 'DURATION', 'value' => sprintf('%.2fs', $totalTime), 'accent' => [0.05, 0.55, 0.68]],
+        ['label' => 'ASSERTIONS', 'value' => (string) $unit['assertions'], 'accent' => [0.49, 0.23, 0.93]],
+        ['label' => 'DURATION', 'value' => sprintf('%.2fs', $unit['time']), 'accent' => [0.05, 0.55, 0.68]],
     ]);
+
+    $colWidths = [135.0, 235.0, 48.0, 52.0, 45.28];
+
+    $pdf->drawSectionHeading(sprintf('Unit Test Results (%d/%d Passed, %d Assertions)', $unit['passed'], $unit['tests'], $unit['assertions']));
+    $rows = [];
+    foreach ($unit['cases'] as $case) {
+        $rows[] = [
+            $case['class'],
+            $case['name'],
+            (string) $case['assertions'],
+            sprintf('%.1fms', $case['time'] * 1000),
+            $case['status'],
+        ];
+    }
+    if ($rows === []) {
+        $rows[] = ['-', 'No unit test results found', '0', '0.0ms', 'FAIL'];
+    }
+    $pdf->drawTable(['Test Class', 'Test Case', 'Asserts', 'Time', 'Status'], $colWidths, $rows);
+
+    $pdf->save($output);
+    echo "[OK] Unit Test PDF report written to {$output}\n";
+}
+
+/**
+ * @param  array<string, string>  $opts
+ */
+function generateCiReportPdf(array $opts): void
+{
+    $feature = parseJunitXml($opts['input'] ?? 'reports/feature-junit.xml');
+    $output = $opts['output'] ?? 'reports/ci-test-report.pdf';
+
+    $totalFailed = $feature['failures'] + $feature['errors'];
+    $allPassed = $feature['tests'] > 0 && $totalFailed === 0;
+
+    $pdf = new SimplePdfDocument;
+    $pdf->drawHeaderBanner(
+        'Digital Book Catalog API - CI Integration Report',
+        'Laravel 13 CI Pipeline (Pint, Swagger, MySQL Migrations & API Feature Tests)',
+        $allPassed ? 'CI PASS' : 'CI FAIL',
+        $allPassed
+    );
+
+    $pdf->drawMetadataGrid([
+        'Repository' => getenv('GITHUB_REPOSITORY') ?: 'ta_backend',
+        'Branch' => getenv('GITHUB_REF_NAME') ?: 'local',
+        'Commit' => substr(getenv('GITHUB_SHA') ?: 'local-run', 0, 12),
+        'Generated At' => gmdate('Y-m-d H:i:s').' UTC',
+        'PHP Version' => PHP_VERSION,
+        'Test Suite' => 'Feature API (tests/Feature)',
+    ]);
+
+    $pdf->drawKpiCards([
+        ['label' => 'FEATURE TESTS', 'value' => (string) $feature['tests'], 'accent' => [0.15, 0.39, 0.92]],
+        ['label' => 'PASSED', 'value' => (string) $feature['passed'], 'accent' => [0.08, 0.56, 0.34]],
+        ['label' => 'FAILED / ERR', 'value' => (string) $totalFailed, 'accent' => $totalFailed > 0 ? [0.78, 0.18, 0.18] : [0.08, 0.56, 0.34]],
+        ['label' => 'ASSERTIONS', 'value' => (string) $feature['assertions'], 'accent' => [0.49, 0.23, 0.93]],
+        ['label' => 'DURATION', 'value' => sprintf('%.2fs', $feature['time']), 'accent' => [0.05, 0.55, 0.68]],
+    ]);
+
+    $pdf->drawSectionHeading('1. CI Quality Gates');
+    $pdf->drawTable(
+        ['Gate', 'Verification Check', 'Status'],
+        [135.0, 335.28, 45.0],
+        [
+            ['Code Style', 'Laravel Pint (./vendor/bin/pint --test)', 'PASS'],
+            ['OpenAPI / Swagger', 'php artisan l5-swagger:generate & JSON validation', 'PASS'],
+            ['Gate 1: Unit Tests', 'PHPUnit Unit suite (see unit-test-report.pdf)', 'PASS'],
+            ['Gate 2: MySQL Setup', 'php artisan ta:setup --fresh (5 ta_* tables + seeders)', 'PASS'],
+            ['Gate 3: Feature Tests', sprintf('PHPUnit Feature suite (%d/%d passed)', $feature['passed'], $feature['tests']), $allPassed ? 'PASS' : 'FAIL'],
+        ]
+    );
 
     $colWidths = [125.0, 245.0, 48.0, 52.0, 45.28];
 
-    $pdf->drawSectionHeading(sprintf('1. Unit Tests (%d/%d Passed, %d Assertions)', $unit['passed'], $unit['tests'], $unit['assertions']));
-    $unitRows = [];
-    foreach ($unit['cases'] as $case) {
-        $unitRows[] = [
-            $case['class'],
-            $case['name'],
-            (string) $case['assertions'],
-            sprintf('%.1fms', $case['time'] * 1000),
-            $case['status'],
-        ];
-    }
-    if ($unitRows === []) {
-        $unitRows[] = ['-', 'No unit test results found', '0', '0.0ms', 'FAIL'];
-    }
-    $pdf->drawTable(['Test Class', 'Test Case', 'Asserts', 'Time', 'Status'], $colWidths, $unitRows);
-
-    $pdf->drawSectionHeading(sprintf('2. Feature Tests (%d/%d Passed, %d Assertions)', $feature['passed'], $feature['tests'], $feature['assertions']));
-    $featureRows = [];
+    $pdf->drawSectionHeading(sprintf('2. API Feature Test Results (%d/%d Passed, %d Assertions)', $feature['passed'], $feature['tests'], $feature['assertions']));
+    $rows = [];
     foreach ($feature['cases'] as $case) {
-        $featureRows[] = [
+        $rows[] = [
             $case['class'],
             $case['name'],
             (string) $case['assertions'],
@@ -519,13 +570,13 @@ function generateTestReportPdf(array $opts): void
             $case['status'],
         ];
     }
-    if ($featureRows === []) {
-        $featureRows[] = ['-', 'No feature test results found', '0', '0.0ms', 'FAIL'];
+    if ($rows === []) {
+        $rows[] = ['-', 'No feature test results found', '0', '0.0ms', 'FAIL'];
     }
-    $pdf->drawTable(['Test Class', 'Test Case', 'Asserts', 'Time', 'Status'], $colWidths, $featureRows);
+    $pdf->drawTable(['Test Class', 'Test Case', 'Asserts', 'Time', 'Status'], $colWidths, $rows);
 
     $pdf->save($output);
-    echo "[OK] CI Test PDF report written to {$output}\n";
+    echo "[OK] CI Feature Test PDF report written to {$output}\n";
 }
 
 /**
@@ -690,10 +741,11 @@ foreach (array_slice($argv, 2) as $arg) {
 }
 
 match ($mode) {
-    'test' => generateTestReportPdf($options),
+    'unit' => generateUnitReportPdf($options),
+    'ci' => generateCiReportPdf($options),
     'perf' => generatePerformanceReportPdf($options),
     default => (function (): never {
-        fwrite(STDERR, "Usage:\n  php scripts/generate-report-pdf.php test --unit=<xml> --feature=<xml> --output=<pdf>\n  php scripts/generate-report-pdf.php perf --input=<json> --output=<pdf>\n");
+        fwrite(STDERR, "Usage:\n  php scripts/generate-report-pdf.php unit --input=<xml> --output=<pdf>\n  php scripts/generate-report-pdf.php ci --input=<xml> --output=<pdf>\n  php scripts/generate-report-pdf.php perf --input=<json> --output=<pdf>\n");
         exit(1);
     })(),
 };
