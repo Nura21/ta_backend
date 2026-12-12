@@ -126,14 +126,11 @@ jobs:
           --input=reports/k6-summary.json
           --output=reports/performance-test-report.pdf
 
-      - name: Upload Performance Benchmark PDF & Summary Artifacts
+      - name: Upload Performance Benchmark PDF Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: manual-performance-report-${{ github.run_number }}
-          path: |
-            reports/performance-test-report.pdf
-            reports/k6-summary.json
-            reports/server.log
+          path: reports/performance-test-report.pdf
           retention-days: 14
           if-no-files-found: warn
